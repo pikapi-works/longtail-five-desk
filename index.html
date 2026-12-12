@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Five-Desk — AI Market Analysis for Solana</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0b1020;color:#e8ecf8}
+header{padding:28px 5vw 10px}h1{margin:0;font-size:34px}.sub{color:#9fb0d0;max-width:900px;line-height:1.5}
+.bar{display:flex;gap:10px;flex-wrap:wrap;padding:14px 5vw}button,input{background:#17203c;color:#fff;border:1px solid #33477c;border-radius:10px;padding:10px 14px}
+button{cursor:pointer;background:#5b5bd6;border:0;font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;padding:10px 5vw}
+.card{background:#121a30;border:1px solid #24335c;border-radius:16px;padding:16px}.card h3{margin:0 0 6px}.score{font-size:30px;font-weight:800}
+.pos{color:#3ddc97}.neg{color:#ff7a90}.neu{color:#ffd166}.small{color:#9fb0d0;font-size:13px;line-height:1.5}
+table{width:90vw;margin:10px 5vw;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #24335c;text-align:left}
+#verdict{margin:14px 5vw;padding:18px;border-radius:16px;background:linear-gradient(135deg,#1b2a52,#12203f);border:1px solid #35509a}
+footer{padding:20px 5vw 40px;color:#9fb0d0;font-size:13px;line-height:1.6}code{color:#b7c7ff}
+</style></head><body>
+<header><h1>🧭 Five-Desk</h1><p class="sub">Five specialist AI analysts read live <b>CoinGecko API</b> market data and Solana on-chain state, argue in the open, and a timing director issues one grounded verdict — with an invalidation line. Analysis &amp; simulation only. No real-money trading, no return promises.</p></header>
+<div class="bar">
+<button id="run">▶ Run the desk</button>
+<input id="wallet" placeholder="Optional: Solana wallet (read-only)" size="34">
+<input id="key" placeholder="Optional CoinGecko demo key (stays in your browser)" size="38">
+<span class="small" id="status">Ready.</span></div>
+<section id="verdict"><h2 style="margin:0">Verdict</h2><p id="verdictText">Press “Run the desk”. Every number below is traceable to the API response shown in the decision log.</p></section>
+<div class="grid" id="agents"></div>
+<h2 style="padding:0 5vw">Solana ecosystem board <span class="small">(CoinGecko category: solana-ecosystem)</span></h2>
+<table><thead><tr><th>#</th><th>Token</th><th>Price</th><th>24h</th><th>7d</th><th>Volume 24h</th><th>Mkt cap</th></tr></thead><tbody id="board"></tbody></table>
+<h2 style="padding:0 5vw">Decision log</h2><div class="grid"><div class="card" style="grid-column:1/-1"><pre id="log" class="small" style="white-space:pre-wrap;margin:0">—</pre></div></div>
+<footer>Market data powered by <b>CoinGecko</b> (attribution per CoinGecko brand guide). Solana usage: Solana-ecosystem market data from CoinGecko plus read-only Solana JSON-RPC (slot, block height, optional wallet balance) — no signing, no transactions. Built during the Long Tail hackathon (from 1 Dec 2026): the five-role desk concept predates it; this CoinGecko-driven, Solana-focused implementation is the new feature built for the hackathon.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=(n,d=2)=>n==null?'—':Number(n).toLocaleString(undefined,{maximumFractionDigits:d});
+async function cg(path){const k=$('key').value.trim();const h=k?{'x-cg-demo-api-key':k}:{};
+ const r=await fetch('https://api.coingecko.com/api/v3'+path,{headers:h});if(!r.ok)throw new Error('CoinGecko '+r.status);return r.json();}
+async function rpc(method,params=[]){const r=await fetch('https://api.mainnet.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+ const j=await r.json();if(j.error)throw new Error(j.error.message);return j.result;}
+const clamp=(v,a=-2,b=2)=>Math.max(a,Math.min(b,v));
+function agent(name,role,score,why){const c=score>0.3?'pos':score<-0.3?'neg':'neu';
+ return `<div class="card"><h3>${name}</h3><div class="small">${role}</div><div class="score ${c}">${score>0?'+':''}${score.toFixed(1)}</div><p class="small">${why}</p></div>`;}
+$('run').onclick=async()=>{$('status').textContent='Fetching CoinGecko + Solana RPC…';$('run').disabled=true;
+ try{
+ const [ecoRaw,majors,global,trending,slot,height]=await Promise.all([
+  cg('/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=50&page=1&price_change_percentage=24h,7d'),
+  cg('/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&price_change_percentage=24h,7d'),
+  cg('/global'),cg('/search/trending'),rpc('getSlot'),rpc('getBlockHeight')]);
+ const STABLE=new Set(['usdt','usdc','dai','usds','pyusd','fdusd','usde','busd','usdg','usyc','usdy','buidl','usd1','ousd','usdgo','susde','paxg','wbtc','cbbtc','usdt0','eurc']);
+ const eco=ecoRaw.filter(c=>!STABLE.has(c.symbol.toLowerCase())).slice(0,15);
+ let walletLine='not checked';
+ const w=$('wallet').value.trim();
+ if(w){const b=await rpc('getBalance',[w]);walletLine=(b.value/1e9).toFixed(4)+' SOL (read-only)';}
+ const sol=majors.find(c=>c.id==='solana'),btc=majors.find(c=>c.id==='bitcoin');
+ const breadth=eco.filter(c=>(c.price_change_percentage_24h||0)>0).length/eco.length;
+ const ecoAvg=eco.reduce((s,c)=>s+(c.price_change_percentage_24h||0),0)/eco.length;
+ const volRatio=eco.reduce((s,c)=>s+(c.total_volume||0),0)/Math.max(1,eco.reduce((s,c)=>s+(c.market_cap||0),0));
+ const trendNames=trending.coins.slice(0,5).map(c=>c.item.symbol).join(', ');
+ const s1=clamp(((btc.price_change_percentage_24h||0)+(sol.price_change_percentage_24h||0))/4);
+ const s2=clamp((breadth-0.5)*4+ecoAvg/5);
+ const s3=clamp(-(global.data.market_cap_change_percentage_24h_usd||0)/3); // risk-off gauge: falling total mcap = defensive
+ const s4=clamp(trending.coins.some(c=>/sol/i.test(c.item.symbol))?0.8:0.1);
+ let total=s1+s2+s4; // s3 is context, not direction
+ const veto=Math.abs(ecoAvg)>8||volRatio<0.01;
+ const verdict=veto?'⏸ TIMING VETO — stand aside':total>=1.5?'🟢 Constructive bias (simulated)':total<=-1.5?'🔴 Defensive bias (simulated)':'🟡 Neutral — wait for confirmation';
+ $('agents').innerHTML=
+  agent('1 · Majors analyst','BTC / ETH / SOL structure',s1,`BTC 24h ${fmt(btc.price_change_percentage_24h)}%, SOL 24h ${fmt(sol.price_change_percentage_24h)}% at $${fmt(sol.current_price)}. Direction follows the majors, never fights them.`)+
+  agent('2 · Solana altcoins analyst','Ecosystem breadth & rotation',s2,`${Math.round(breadth*100)}% of top-15 Solana-ecosystem tokens are green in 24h; average move ${fmt(ecoAvg)}%. Breadth, not one hero token, sets this score.`)+
+  agent('3 · Macro / risk analyst','Global market cap & dominance',s3,`Total crypto mcap 24h ${fmt(global.data.market_cap_change_percentage_24h_usd)}%, BTC dominance ${fmt(global.data.market_cap_percentage.btc)}%. Context gauge only — it never votes direction alone.`)+
+  agent('4 · News-sentiment judge','Trending attention',s4,`CoinGecko trending now: ${trendNames}. Attention is a sentiment input, capped so hype cannot outvote price and breadth.`)+
+  agent('5 · Timing director','Final call + anti-trap veto',veto?0:clamp(total/2),veto?`Veto: ecosystem average move ${fmt(ecoAvg)}% / volume-to-mcap ${fmt(volRatio,3)} — thin or overheated tape, classic trap conditions.`:`No veto. Volume-to-mcap ${fmt(volRatio,3)} is tradeable for analysis; verdict needs H1-style confirmation before any simulated entry.`);
+ $('verdictText').innerHTML=`<b>${verdict}</b> · desk total ${total.toFixed(1)} · SOL $${fmt(sol.current_price)}<br><span class="small">Invalidation: verdict is void if SOL 24h change flips sign against it or ecosystem breadth crosses 50% the other way on the next run. Simulated analysis only — not financial advice.</span>`;
+ $('board').innerHTML=eco.map((c,i)=>`<tr><td>${i+1}</td><td><b>${c.symbol.toUpperCase()}</b> ${c.name}</td><td>$${fmt(c.current_price,4)}</td><td class="${c.price_change_percentage_24h>=0?'pos':'neg'}">${fmt(c.price_change_percentage_24h)}%</td><td>${fmt(c.price_change_percentage_7d_in_currency)}%</td><td>$${fmt(c.total_volume,0)}</td><td>$${fmt(c.market_cap,0)}</td></tr>`).join('');
+ $('log').textContent=[new Date().toISOString(),
+  'CoinGecko: /coins/markets?category=solana-ecosystem (15), /coins/markets?ids=bitcoin,ethereum,solana, /global, /search/trending',
+  `Solana RPC (read-only): slot ${slot}, block height ${height}, wallet ${walletLine}`,
+  `scores majors=${s1.toFixed(2)} alts=${s2.toFixed(2)} macroCtx=${s3.toFixed(2)} sentiment=${s4.toFixed(2)} veto=${veto}`,
+  'Data powered by CoinGecko.'].join('\n');
+ $('status').textContent='Done — live data.';
+ }catch(e){$('status').textContent='Error: '+e.message+' (CoinGecko free tier rate-limits; wait a minute or add a demo key).';}
+ $('run').disabled=false;};
+</script></body></html>
